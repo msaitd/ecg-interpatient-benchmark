@@ -8,11 +8,11 @@ Experiment orchestrator.
 Stages (each run is saved to results_rev/; finished runs are skipped, so the script is
 resumable after an interruption):
   data     data summary (class counts, per-record counts, record splits, class weights)
-  tune     hyper-parameter tuning by inner patient-wise 3-fold CV on DS1 (cnn, cnnrr, resnet)
+  tune     hyperparameter tuning by inner patient-wise 3-fold CV on DS1 (cnn, cnnrr, resnet)
   ds       DS1 -> DS2 benchmark, 5 seeds: CNN (CE, class weights, oversampling, focal gamma
            grid), CNN+RR, 1D-ResNet, random forest
   cv       matched protocol comparison on the pooled 44 records: patient-wise vs beat-wise
-           5-fold CV, CNN and CNN+RR, 5 seeds
+           5-fold CV, CNN, CNN+RR and 1D-ResNet, 5 seeds
   gradcam  Grad-CAM of the primary CNN on all DS2 beats (class-mean maps, region fractions)
   eff      parameters, model size, CPU latency, and hardware information
   summary  short printout of the main numbers
@@ -269,9 +269,9 @@ def stage_cv(D, device, sel):
     d = C.OUT / "cv"
     d.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(d / "labels.npz", y=y, rec=rec)
-    total = 2 * 2 * len(C.SEEDS)
+    total = len(C.CV_FAMILIES) * 2 * len(C.SEEDS)
     k = 0
-    for fam in ("cnn", "cnnrr"):
+    for fam in C.CV_FAMILIES:
         s = sel[fam]
         g = s["cfg"]
         for proto in ("patient", "beat"):
@@ -407,7 +407,8 @@ def stage_eff(smoke):
             per_beat = (time.perf_counter() - t0) / (repsb * 256) * 1000
         torch.set_num_threads(nthreads)
         npar = rmodels.n_params(m)
-        rows.append(dict(model=name, params=npar, size_MB=round(npar * 4 / 1024 ** 2, 4),
+        # model size of the 32-bit weights in mebibytes (1 MiB = 1,048,576 bytes)
+        rows.append(dict(model=name, params=npar, size_MiB=round(npar * 4 / 1024 ** 2, 4),
                          latency_ms_single_beat=round(single, 4),
                          latency_ms_per_beat_batch256=round(per_beat, 5),
                          throughput_beats_per_s=round(1000 / per_beat, 1)))
@@ -429,7 +430,7 @@ def stage_summary():
             f"   S-Se {np.mean(sse):.3f}   (n={len(ms)})")
     d = C.OUT / "cv"
     log("MATCHED 5-FOLD CV (pooled out-of-fold macro-F1, mean over seeds)")
-    for fam in ("cnn", "cnnrr"):
+    for fam in C.CV_FAMILIES:
         for proto in ("patient", "beat"):
             ms = [jload(p)["pooled_metrics"]["macro_f1"] for p in sorted(d.glob(f"{fam}_ce_{proto}_s*.json"))]
             if ms:
@@ -468,8 +469,6 @@ def main():
             stage_data(D)
         if any(s in stages for s in ("tune", "ds", "cv")):
             for fam in ("cnn", "cnnrr", "resnet"):
-                if fam == "resnet" and "tune" not in stages and "ds" not in stages:
-                    continue
                 sel[fam] = stage_tune(D, device, fam)
         if "ds" in stages:
             stage_ds(D, device, sel)

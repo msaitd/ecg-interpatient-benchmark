@@ -179,7 +179,7 @@ def analyse_cv(root, B):
     records = sorted(set(rec.tolist()))
     boot = Boot(len(records), B)
     cells, bst = {}, {}
-    for fam in ("cnn", "cnnrr"):
+    for fam in C.CV_FAMILIES:
         for proto in ("patient", "beat"):
             preds, folds, seeds = load_preds(d, f"{fam}_ce_{proto}")
             if not preds:
@@ -235,13 +235,23 @@ def analyse_cv(root, B):
         eff(f"protocol_cnnrr_{tag}", ("cnnrr", "beat"), ("cnnrr", "patient"), metric, cls)
         eff(f"model_patient_{tag}", ("cnnrr", "patient"), ("cnn", "patient"), metric, cls)
         eff(f"model_beat_{tag}", ("cnnrr", "beat"), ("cnn", "beat"), metric, cls)
+        # higher-capacity comparator (1D-ResNet) in the same matched design
+        eff(f"protocol_resnet_{tag}", ("resnet", "beat"), ("resnet", "patient"), metric, cls)
+        eff(f"model_resnet_patient_{tag}", ("resnet", "patient"), ("cnn", "patient"), metric, cls)
+        eff(f"model_resnet_beat_{tag}", ("resnet", "beat"), ("cnn", "beat"), metric, cls)
+    if all(k in bst for k in (("cnn", "beat"), ("cnn", "patient"), ("resnet", "beat"), ("resnet", "patient"))):
+        dlt = (bst[("resnet", "beat")]["macro_f1"] - bst[("resnet", "patient")]["macro_f1"]) - \
+              (bst[("cnn", "beat")]["macro_f1"] - bst[("cnn", "patient")]["macro_f1"])
+        pt = (cells["resnet_beat"]["macro_f1_mean"] - cells["resnet_patient"]["macro_f1_mean"]) - \
+             (cells["cnn_beat"]["macro_f1_mean"] - cells["cnn_patient"]["macro_f1_mean"])
+        effects["interaction_resnet_macro_f1"] = dict(point=float(pt), ci=ci(dlt), p=pval(dlt))
     if all(k in bst for k in (("cnn", "beat"), ("cnn", "patient"), ("cnnrr", "beat"), ("cnnrr", "patient"))):
         dlt = (bst[("cnnrr", "beat")]["macro_f1"] - bst[("cnnrr", "patient")]["macro_f1"]) - \
               (bst[("cnn", "beat")]["macro_f1"] - bst[("cnn", "patient")]["macro_f1"])
         pt = (cells["cnnrr_beat"]["macro_f1_mean"] - cells["cnnrr_patient"]["macro_f1_mean"]) - \
              (cells["cnn_beat"]["macro_f1_mean"] - cells["cnn_patient"]["macro_f1_mean"])
         effects["interaction_macro_f1"] = dict(point=float(pt), ci=ci(dlt), p=pval(dlt))
-    for fam in ("cnn", "cnnrr"):
+    for fam in C.CV_FAMILIES:
         a, b = cells.get(f"{fam}_beat"), cells.get(f"{fam}_patient")
         if a and b and len(a["seed_macro_f1"]) == len(b["seed_macro_f1"]) and len(a["seed_macro_f1"]) > 1:
             t = stats.ttest_rel(a["seed_macro_f1"], b["seed_macro_f1"])
@@ -533,7 +543,8 @@ def main():
         r = ds["cnn_ce"]
         print(f"Primary DS2: acc {fmt(r['acc_mean'], r['acc_sd'])}, macro-F1 {fmt(r['macro_f1_mean'], r['macro_f1_sd'])} "
               f"(95% CI {r['macro_f1_ci'][0]:.3f}-{r['macro_f1_ci'][1]:.3f})")
-    for k in ("protocol_cnn_macro_f1", "protocol_cnnrr_macro_f1", "model_patient_macro_f1", "interaction_macro_f1"):
+    for k in ("protocol_cnn_macro_f1", "protocol_cnnrr_macro_f1", "protocol_resnet_macro_f1", "model_patient_macro_f1",
+              "interaction_macro_f1", "interaction_resnet_macro_f1"):
         if k in effects:
             v = effects[k]
             print(f"{k}: {v['point']:+.3f} (95% CI {v['ci'][0]:+.3f} to {v['ci'][1]:+.3f}), p={v['p']:.4f}")

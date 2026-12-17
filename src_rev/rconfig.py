@@ -3,7 +3,7 @@ Configuration of the experiments. Everything that defines the experimental desig
 
 Key design choices:
   * four AAMI classes (N, S, V, F); the Q class (15 beats) is excluded
-  * hyper-parameters tuned by inner patient-wise cross-validation on DS1 only
+  * hyperparameters tuned by inner patient-wise cross-validation on DS1 only
   * five random seeds for every configuration (mean +/- SD)
   * matched protocol comparison: patient-wise vs beat-wise 5-fold CV on the same data
   * RR-interval fusion model (separates model-design effect from protocol effect)
@@ -38,6 +38,7 @@ REGIONS = {
 
 # ---------------------------------------------------------------- experiment design
 SEEDS = [0, 1, 2, 3, 4]
+CV_FAMILIES = ("cnn", "cnnrr", "resnet")   # models in the matched protocol comparison
 N_FOLDS_CV = 5                          # matched patient-wise vs beat-wise CV
 INNER_FOLDS = 3                         # inner patient-wise CV on DS1 for tuning
 MAX_EPOCHS_TUNE = 60
